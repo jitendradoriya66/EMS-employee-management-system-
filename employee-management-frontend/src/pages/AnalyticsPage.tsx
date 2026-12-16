@@ -1,6 +1,21 @@
-import React, { useMemo, useState } from 'react'
-import { Users, Activity, Award, Filter, X, Eye, UserX, TrendingUp, UserCheck, ChevronDown } from 'lucide-react'
-import { useEmployees } from '@/hooks/useEmployees'
+import React, { useEffect, useMemo, useState } from 'react'
+import {
+  Users,
+  Activity,
+  Award,
+  Filter,
+  X,
+  Eye,
+  UserX,
+  TrendingUp,
+  UserCheck,
+  ChevronDown,
+  ClipboardList,
+} from 'lucide-react'
+import { fetchEmployees } from '@/utils/api'
+import type { Employee } from '@/types'
+import { useDepartments } from '@/hooks/useDepartments'
+import { useDashboard } from '@/hooks/useDashboard'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Link } from 'react-router-dom'
 import { getStatusColor, getStatusLabel, getDepartmentColor, formatDate } from '@/utils/helpers'
@@ -42,12 +57,11 @@ interface PieChartProps {
 
 const PieChart: React.FC<PieChartProps> = ({ data, colors, selectedStatus, onSelectStatus, totalCount }) => {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null)
-  
+
   const total = useMemo(() => data.reduce((sum, d) => sum + d.value, 0), [data])
   const radius = 50
   const circumference = 2 * Math.PI * radius
-  
-  // Calculate offsets dynamically
+
   const slices = useMemo(() => {
     let offset = 0
     return data.map((item, idx) => {
@@ -180,7 +194,7 @@ const BarChart: React.FC<BarChartProps> = ({ data, selectedDept, onSelectDept, t
   const maxValue = useMemo(() => Math.max(...data.map(d => d.value), 1), [data])
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null)
 
-  if (totalCount === 0) {
+  if (totalCount === 0 || data.length === 0) {
     return (
       <div className="flex h-64 items-center justify-center rounded-xl border border-dashed border-border bg-background/60 px-md text-center text-sm text-text-secondary">
         No department data available for the current filters.
@@ -189,13 +203,16 @@ const BarChart: React.FC<BarChartProps> = ({ data, selectedDept, onSelectDept, t
   }
 
   return (
-    <div className="grid h-64 gap-sm sm:gap-md px-0 sm:px-sm md:px-md items-end" style={{ gridTemplateColumns: `repeat(${data.length}, minmax(0, 1fr))` }}>
+    <div
+      className="grid h-64 gap-sm sm:gap-md px-0 sm:px-sm md:px-md items-end"
+      style={{ gridTemplateColumns: `repeat(${data.length}, minmax(0, 1fr))` }}
+    >
       {data.map((item, idx) => {
         const isSelected = selectedDept === item.name
         const isAnySelected = selectedDept !== null
         const isHovered = hoveredIdx === idx
         const height = Math.max(12, (item.value / maxValue) * 176)
-        
+
         let opacity = 1
         if (isAnySelected && !isSelected) {
           opacity = 0.35
@@ -246,8 +263,11 @@ const BarChart: React.FC<BarChartProps> = ({ data, selectedDept, onSelectDept, t
                 </div>
               </motion.div>
 
-              <div className="text-[10px] font-semibold text-text-secondary text-center truncate w-full max-w-[72px]" title={item.name}>
-              {item.name}
+              <div
+                className="text-[10px] font-semibold text-text-secondary text-center truncate w-full max-w-[72px]"
+                title={item.name}
+              >
+                {item.name}
               </div>
             </div>
           </div>
@@ -261,25 +281,64 @@ const BarChart: React.FC<BarChartProps> = ({ data, selectedDept, onSelectDept, t
 // MAIN ANALYTICS PAGE MODULE
 // ----------------------------------------------------
 export const AnalyticsPage: React.FC = () => {
-  const { employees, loading } = useEmployees()
+  const [employees, setEmployees] = useState<Employee[]>([])
+  const [empLoading, setEmpLoading] = useState(true)
+  const { departments } = useDepartments()
   const [dateRange, setDateRange] = useState('all')
   const [selectedDept, setSelectedDept] = useState<string | null>(null)
   const [selectedStatus, setSelectedStatus] = useState<string | null>(null)
   const [currentPage, setCurrentPage] = useState(1)
   const itemsPerPage = 8
 
-  // Reset pagination on filter change
+  const apiRange = useMemo(() => {
+    if (dateRange === 'week') return '7d'
+    if (dateRange === 'month') return '30d'
+    if (dateRange === 'quarter') return '90d'
+    if (dateRange === 'year') return '365d'
+    return 'all'
+  }, [dateRange])
+
+  const { metrics: dashboardMetrics, loading: dashboardLoading } = useDashboard(
+    'all',
+    selectedDept || 'all',
+    apiRange
+  )
+
+  useEffect(() => {
+    fetchEmployees(undefined, { page: 1, limit: 100 })
+      .then(res => setEmployees(res.employees))
+      .catch(() => setEmployees([]))
+      .finally(() => setEmpLoading(false))
+  }, [])
+
+  const loading = empLoading || (dashboardLoading && !dashboardMetrics)
+
   React.useEffect(() => {
     setCurrentPage(1)
   }, [dateRange, selectedDept, selectedStatus])
 
+  const availableDepartments = useMemo(() => {
+    const names = new Set<string>()
+    dashboardMetrics?.departments?.forEach(name => {
+      if (name) names.add(name)
+    })
+    departments.forEach(d => {
+      if (d?.name) names.add(d.name)
+    })
+    employees.forEach(e => {
+      if (e.department && e.department !== 'Unassigned') names.add(e.department)
+    })
+    return Array.from(names).sort()
+  }, [dashboardMetrics?.departments, departments, employees])
+
   const filterByDateRange = (startDateStr: string, range: string): boolean => {
     if (range === 'all') return true
+    if (!startDateStr) return false
     const startDate = new Date(startDateStr)
     const now = new Date()
     const diffTime = Math.abs(now.getTime() - startDate.getTime())
     const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24))
-    
+
     if (range === 'week') return diffDays <= 7
     if (range === 'month') return diffDays <= 30
     if (range === 'quarter') return diffDays <= 90
@@ -288,7 +347,44 @@ export const AnalyticsPage: React.FC = () => {
   }
 
   const stats: StatCard[] = useMemo(() => {
-    if (!employees) return []
+    if (!selectedStatus && dateRange === 'all' && dashboardMetrics) {
+      const statusBreakdown = dashboardMetrics.status_breakdown
+      return [
+        {
+          title: 'Total Employees',
+          value: dashboardMetrics.total_employees ?? 0,
+          icon: Users,
+          change: 'Live DB',
+          trend: 'up',
+          color: 'primary',
+        },
+        {
+          title: 'Active Workforce',
+          value: statusBreakdown?.active ?? dashboardMetrics.active_workforce ?? 0,
+          icon: Activity,
+          change: `${dashboardMetrics.attendance_rate ?? 0}% Att.`,
+          trend: 'up',
+          color: 'success',
+        },
+        {
+          title: 'On Leave',
+          value: statusBreakdown?.on_leave ?? dashboardMetrics.on_leave ?? 0,
+          icon: Award,
+          change: `${dashboardMetrics.leave_summary?.pending ?? 0} Pending`,
+          trend: 'up',
+          color: 'warning',
+        },
+        {
+          title: 'Inactive',
+          value: statusBreakdown?.inactive ?? 0,
+          icon: UserX,
+          change: 'Directory',
+          trend: 'down',
+          color: 'danger',
+        },
+      ]
+    }
+
     const baseList = employees.filter(emp => {
       if (!filterByDateRange(emp.startDate, dateRange)) return false
       if (selectedDept && selectedDept !== 'all' && emp.department !== selectedDept) return false
@@ -302,36 +398,57 @@ export const AnalyticsPage: React.FC = () => {
     const inactive = baseList.filter(e => e.status === 'inactive').length
 
     return [
-      { title: 'Total Employees', value: total, icon: Users, change: '+2.5%', trend: 'up', color: 'primary' },
-      { title: 'Active Status', value: active, icon: Activity, change: '+1.2%', trend: 'up', color: 'success' },
-      { title: 'On Leave', value: onLeave, icon: Award, change: '-0.5%', trend: 'down', color: 'warning' },
-      { title: 'Inactive', value: inactive, icon: UserX, change: '0%', trend: 'up', color: 'danger' },
+      { title: 'Total Employees', value: total, icon: Users, change: 'Filtered', trend: 'up', color: 'primary' },
+      { title: 'Active Status', value: active, icon: Activity, change: 'Filtered', trend: 'up', color: 'success' },
+      { title: 'On Leave', value: onLeave, icon: Award, change: 'Filtered', trend: 'down', color: 'warning' },
+      { title: 'Inactive', value: inactive, icon: UserX, change: 'Filtered', trend: 'up', color: 'danger' },
     ]
-  }, [dateRange, selectedDept, selectedStatus, employees])
+  }, [dateRange, selectedDept, selectedStatus, employees, dashboardMetrics])
 
   const departmentData = useMemo(() => {
-    if (!employees) return []
+    if (!selectedStatus && dateRange === 'all' && !selectedDept && dashboardMetrics?.department_stats?.length) {
+      return dashboardMetrics.department_stats.map(item => ({
+        name: item.department,
+        value: item.count,
+        percentage: item.percentage,
+      }))
+    }
+
     const baseList = employees.filter(emp => {
       if (!filterByDateRange(emp.startDate, dateRange)) return false
       if (selectedStatus && emp.status !== selectedStatus) return false
       return true
     })
-    
+
     const depts: Record<string, number> = {}
-    const defaultDepts = ['Engineering', 'Product', 'Sales', 'HR', 'Finance']
-    defaultDepts.forEach(d => { depts[d] = 0 })
+    availableDepartments.forEach(d => {
+      depts[d] = 0
+    })
 
     baseList.forEach(emp => {
-      depts[emp.department] = (depts[emp.department] || 0) + 1
+      const deptName = emp.department || 'Unassigned'
+      depts[deptName] = (depts[deptName] || 0) + 1
     })
 
     return Object.entries(depts).map(([dept, count]) => ({ name: dept, value: count }))
-  }, [dateRange, selectedStatus, employees])
+  }, [dateRange, selectedStatus, selectedDept, employees, availableDepartments, dashboardMetrics])
 
-  const departmentTotal = useMemo(() => departmentData.reduce((sum, item) => sum + item.value, 0), [departmentData])
+  const departmentTotal = useMemo(
+    () => departmentData.reduce((sum, item) => sum + item.value, 0),
+    [departmentData]
+  )
 
   const statusData = useMemo(() => {
-    if (!employees) return []
+    if (dateRange === 'all' && dashboardMetrics?.status_breakdown) {
+      const sb = dashboardMetrics.status_breakdown
+      const total = sb.active + sb.on_leave + sb.inactive
+      return [
+        { name: 'Active', value: sb.active, percentage: total > 0 ? Math.round((sb.active / total) * 100) : 0 },
+        { name: 'On Leave', value: sb.on_leave, percentage: total > 0 ? Math.round((sb.on_leave / total) * 100) : 0 },
+        { name: 'Inactive', value: sb.inactive, percentage: total > 0 ? Math.round((sb.inactive / total) * 100) : 0 },
+      ]
+    }
+
     const baseList = employees.filter(emp => {
       if (!filterByDateRange(emp.startDate, dateRange)) return false
       if (selectedDept && selectedDept !== 'all' && emp.department !== selectedDept) return false
@@ -340,9 +457,9 @@ export const AnalyticsPage: React.FC = () => {
 
     const total = baseList.length
     const statuses = {
-      'Active': baseList.filter(e => e.status === 'active').length,
+      Active: baseList.filter(e => e.status === 'active').length,
       'On Leave': baseList.filter(e => e.status === 'on-leave').length,
-      'Inactive': baseList.filter(e => e.status === 'inactive').length,
+      Inactive: baseList.filter(e => e.status === 'inactive').length,
     }
 
     return Object.entries(statuses).map(([status, count]) => ({
@@ -350,12 +467,14 @@ export const AnalyticsPage: React.FC = () => {
       value: count,
       percentage: total > 0 ? Math.round((count / total) * 100) : 0,
     }))
-  }, [dateRange, selectedDept, employees])
+  }, [dateRange, selectedDept, employees, dashboardMetrics])
 
-  const statusTotal = useMemo(() => statusData.reduce((sum, item) => sum + item.value, 0), [statusData])
+  const statusTotal = useMemo(
+    () => statusData.reduce((sum, item) => sum + item.value, 0),
+    [statusData]
+  )
 
   const filteredEmployeesList = useMemo(() => {
-    if (!employees) return []
     return employees.filter(emp => {
       if (!filterByDateRange(emp.startDate, dateRange)) return false
       if (selectedDept && emp.department !== selectedDept) return false
@@ -370,54 +489,46 @@ export const AnalyticsPage: React.FC = () => {
   }, [filteredEmployeesList, currentPage, itemsPerPage])
 
   const insights: InsightCard[] = useMemo(() => {
-    if (!employees) return []
-    const totalEmployees = employees.length
-    const avgTenureDays = totalEmployees > 0
-      ? Math.round(
-          employees.reduce((sum, emp) => {
-            const joined = new Date(emp.startDate)
-            return sum + Math.max(0, Math.floor((Date.now() - joined.getTime()) / (1000 * 60 * 60 * 24)))
-          }, 0) / totalEmployees
-        )
-      : 0
-
-    const attendanceSummary = employees.reduce(
-      (summary, emp) => {
-        emp.attendanceLog?.forEach(entry => {
-          if (entry.status === 'present') summary.present += 1
-          if (entry.status === 'late') summary.late += 1
-          if (entry.status === 'leave') summary.leave += 1
-        })
-        return summary
-      },
-      { present: 0, late: 0, leave: 0 }
-    )
-
-    const topPerformer = [...employees]
-      .filter(emp => typeof emp.performanceScore === 'number')
-      .sort((a, b) => (b.performanceScore || 0) - (a.performanceScore || 0))[0]
+    const avgTenureDays = dashboardMetrics?.avg_tenure_days ?? 0
+    const attSummary = dashboardMetrics?.attendance_summary
+    const taskSummary = dashboardMetrics?.task_summary
 
     return [
       {
         title: 'Average Tenure',
         value: `${avgTenureDays} days`,
-        description: 'Average time the current team has spent with the company.',
+        description: 'Live average tenure across employees in the selected scope.',
         icon: TrendingUp,
       },
       {
         title: 'Attendance Mix',
-        value: `${attendanceSummary.present} / ${attendanceSummary.late} / ${attendanceSummary.leave}`,
-        description: 'Present, late, and leave entries in the attendance logs.',
+        value: attSummary
+          ? `${attSummary.present} / ${attSummary.late} / ${attSummary.leave}`
+          : '0 / 0 / 0',
+        description: 'Present, late, and leave entries from backend attendance logs.',
         icon: UserCheck,
       },
       {
-        title: 'Top Performer',
-        value: topPerformer ? `${topPerformer.firstName} ${topPerformer.lastName}` : 'N/A',
-        description: topPerformer ? `Performance score ${topPerformer.performanceScore}%` : 'No performance data available.',
-        icon: Award,
+        title: 'Task Progress',
+        value: taskSummary
+          ? `${taskSummary.done} / ${taskSummary.total} Done`
+          : '0 / 0 Done',
+        description: taskSummary
+          ? `${taskSummary.in_progress} in progress • ${taskSummary.overdue} overdue`
+          : 'Task completion summary across selected employees.',
+        icon: ClipboardList,
       },
     ]
-  }, [employees])
+  }, [dashboardMetrics])
+
+  const trendPoints = useMemo(
+    () => (dashboardMetrics?.trend_data || []).slice(-14),
+    [dashboardMetrics?.trend_data]
+  )
+  const maxTrendVal = useMemo(
+    () => Math.max(...trendPoints.map(p => p.value), 1),
+    [trendPoints]
+  )
 
   const clearAllFilters = () => {
     setDateRange('all')
@@ -457,10 +568,12 @@ export const AnalyticsPage: React.FC = () => {
     >
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-md">
         <div>
-          <h1 className="section-title">Analytics & Reports</h1>
-          <p className="section-subtitle mt-xs">Interactive breakdown of organization metrics</p>
+          <h1 className="section-title">HR Analytics Dashboard</h1>
+          <p className="section-subtitle mt-xs">
+            Interactive breakdown of live workforce, attendance, leave, and task metrics
+          </p>
         </div>
-        
+
         {hasActiveFilters && (
           <button
             onClick={clearAllFilters}
@@ -477,17 +590,17 @@ export const AnalyticsPage: React.FC = () => {
           <Filter className="h-5 w-5 text-text-secondary" />
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-md flex-1">
             <div className="flex flex-col relative">
-              <label className="text-[10px] font-bold text-text-secondary uppercase mb-xs">Filter by Start Date</label>
+              <label className="text-[10px] font-bold text-text-secondary uppercase mb-xs">Filter by Date Range</label>
               <select
                 value={dateRange}
-                onChange={(e) => setDateRange(e.target.value)}
+                onChange={e => setDateRange(e.target.value)}
                 className="theme-select text-xs text-text-primary"
               >
                 <option value="all">All Time</option>
-                <option value="week">Joined this Week</option>
-                <option value="month">Joined this Month</option>
-                <option value="quarter">Joined this Quarter</option>
-                <option value="year">Joined this Year</option>
+                <option value="week">Last 7 Days</option>
+                <option value="month">Last 30 Days</option>
+                <option value="quarter">Last 90 Days</option>
+                <option value="year">Last 365 Days</option>
               </select>
             </div>
 
@@ -495,12 +608,14 @@ export const AnalyticsPage: React.FC = () => {
               <label className="text-[10px] font-bold text-text-secondary uppercase mb-xs">Select Department</label>
               <select
                 value={selectedDept || 'all'}
-                onChange={(e) => setSelectedDept(e.target.value === 'all' ? null : e.target.value)}
+                onChange={e => setSelectedDept(e.target.value === 'all' ? null : e.target.value)}
                 className="theme-select text-xs text-text-primary"
               >
                 <option value="all">All Departments</option>
-                {['Engineering', 'Product', 'Sales', 'HR', 'Finance'].map(dept => (
-                  <option key={dept} value={dept}>{dept}</option>
+                {availableDepartments.map(dept => (
+                  <option key={dept} value={dept}>
+                    {dept}
+                  </option>
                 ))}
               </select>
             </div>
@@ -508,7 +623,7 @@ export const AnalyticsPage: React.FC = () => {
             <div className="hidden xl:flex items-end text-xs text-text-secondary">
               <span className="inline-flex items-center gap-xs px-md py-sm rounded-lg border border-border bg-background">
                 <ChevronDown className="h-4 w-4 text-text-secondary" />
-                Filter cards stay aligned to the active theme
+                Live backend metrics synced with PostgreSQL/SQLite
               </span>
             </div>
           </div>
@@ -543,12 +658,14 @@ export const AnalyticsPage: React.FC = () => {
         <div className="flex items-center justify-between gap-md mb-md">
           <div>
             <h2 className="section-title text-base sm:text-lg">Workforce Insights</h2>
-            <p className="text-xs text-text-secondary mt-xs">Additional operational context that complements the charts.</p>
+            <p className="text-xs text-text-secondary mt-xs">
+              Live backend metrics from /api/v1/dashboard/ across the active filters.
+            </p>
           </div>
           <span className="text-xs font-semibold text-primary">Updated live</span>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-md">
-          {insights.map((insight) => {
+          {insights.map(insight => {
             const Icon = insight.icon
             return (
               <div key={insight.title} className="rounded-lg border border-border bg-background/60 p-md">
@@ -583,9 +700,7 @@ export const AnalyticsPage: React.FC = () => {
                 <div className={`p-md rounded-lg ${colors.bg}`}>
                   <Icon className={`h-6 w-6 ${colors.text}`} />
                 </div>
-                <span className={`text-xs font-semibold ${colors.text}`}>
-                  {stat.trend === 'up' ? '↑' : '↓'} {stat.change}
-                </span>
+                <span className={`text-xs font-semibold ${colors.text}`}>{stat.change}</span>
               </div>
               <p className="text-text-secondary text-xs sm:text-sm font-medium mb-xs">{stat.title}</p>
               <p className="text-3xl sm:text-4xl font-extrabold text-text-primary leading-tight">{stat.value}</p>
@@ -604,7 +719,7 @@ export const AnalyticsPage: React.FC = () => {
               )}
             </div>
             <p className="text-xs text-text-secondary mb-lg">
-              Click on a department bar to filter the records below by that department.
+              Click on a department bar to filter the records and metrics below.
             </p>
           </div>
           <BarChart
@@ -636,14 +751,13 @@ export const AnalyticsPage: React.FC = () => {
             <div className="space-y-xs w-full sm:max-w-[180px]">
               {statusData.map((item, idx) => {
                 const colors = ['bg-green-500', 'bg-yellow-500', 'bg-red-500']
-                const isSelected = selectedStatus === getStatusLabel(item.name).toLowerCase().replace(' ', '-')
+                const value =
+                  item.name === 'Active' ? 'active' : item.name === 'On Leave' ? 'on-leave' : 'inactive'
+                const isSelected = selectedStatus === value
                 return (
                   <button
                     key={idx}
-                    onClick={() => {
-                      const value = getStatusLabel(item.name).toLowerCase().replace(' ', '-')
-                      setSelectedStatus(selectedStatus === value ? null : value)
-                    }}
+                    onClick={() => setSelectedStatus(selectedStatus === value ? null : value)}
                     className={`w-full flex items-center justify-between p-sm rounded-lg border text-left transition-colors ${
                       isSelected
                         ? 'border-primary bg-primary-50 dark:bg-primary-950/20'
@@ -663,12 +777,54 @@ export const AnalyticsPage: React.FC = () => {
         </motion.div>
       </motion.div>
 
+      <motion.div variants={itemVariants} className="card p-lg">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-sm mb-md">
+          <div>
+            <h2 className="section-title text-base sm:text-lg">Daily Attendance Trend</h2>
+            <p className="text-xs text-text-secondary mt-xs">
+              Check-in volume over recent recorded dates ({selectedDept || 'All Departments'}).
+            </p>
+          </div>
+          <span className="text-xs font-semibold text-text-secondary">
+            Attendance Rate: {dashboardMetrics?.attendance_rate ?? 0}%
+          </span>
+        </div>
+
+        {trendPoints.length === 0 ? (
+          <div className="flex h-36 items-center justify-center rounded-xl border border-dashed border-border bg-background/60 text-sm text-text-secondary">
+            No attendance trend entries recorded for the selected filters.
+          </div>
+        ) : (
+          <div className="flex items-end gap-sm h-40 pt-md overflow-x-auto">
+            {trendPoints.map(point => {
+              const barHeight = Math.max(12, Math.round((point.value / maxTrendVal) * 112))
+              return (
+                <div
+                  key={point.label}
+                  className="flex flex-col items-center justify-end gap-xs min-w-[44px] flex-1"
+                  title={`${point.label}: ${point.value} logs`}
+                >
+                  <span className="text-[10px] font-bold text-text-primary">{point.value}</span>
+                  <div
+                    className="w-full max-w-[32px] rounded-t-lg bg-gradient-to-t from-primary-600 to-cyan-400"
+                    style={{ height: `${barHeight}px` }}
+                  />
+                  <span className="text-[10px] text-text-secondary truncate max-w-[54px]">
+                    {point.label.slice(5)}
+                  </span>
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </motion.div>
+
       <motion.div variants={itemVariants} className="card p-lg flex-1">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-sm mb-lg">
           <div>
             <h2 className="section-title text-base sm:text-lg">Filtered Employee Records</h2>
             <p className="text-xs text-text-secondary mt-xs">
-              Matches your active chart and date-range filters ({filteredEmployeesList.length} of {employees?.length ?? 0} found)
+              Matches your active chart and date-range filters ({filteredEmployeesList.length} of {employees.length} found)
             </p>
           </div>
           {hasActiveFilters && (
@@ -694,7 +850,7 @@ export const AnalyticsPage: React.FC = () => {
             </thead>
             <tbody>
               {paginatedEmployeesList.length > 0 ? (
-                paginatedEmployeesList.map((emp) => (
+                paginatedEmployeesList.map(emp => (
                   <motion.tr
                     key={emp.id}
                     initial={{ opacity: 0, y: 4 }}
@@ -712,7 +868,9 @@ export const AnalyticsPage: React.FC = () => {
                           )}
                         </div>
                         <div>
-                          <p className="font-semibold text-text-primary text-xs sm:text-sm">{emp.firstName} {emp.lastName}</p>
+                          <p className="font-semibold text-text-primary text-xs sm:text-sm">
+                            {emp.firstName} {emp.lastName}
+                          </p>
                           <p className="text-[10px] text-text-secondary">{emp.email}</p>
                         </div>
                       </div>

@@ -22,13 +22,31 @@ import { AttendancePage } from '@/pages/AttendancePage'
 import { ReportsPage } from '@/pages/ReportsPage'
 import { LeavePage } from '@/pages/LeavePage'
 import { PayrollPage } from '@/pages/PayrollPage'
-import { LayoutDashboard, Users, Building2, Clock3, CalendarCheck2, DollarSign, FileText, ShieldCheck, Settings, UserCircle2, LogOut, Megaphone, CircleCheck, MessageSquare } from 'lucide-react'
+import {
+  LayoutDashboard,
+  Users,
+  Building2,
+  Clock3,
+  CalendarCheck2,
+  DollarSign,
+  FileText,
+  ShieldCheck,
+  Settings,
+  UserCircle2,
+  LogOut,
+  Megaphone,
+  CircleCheck,
+  MessageSquare,
+  BarChart3,
+  CheckSquare,
+} from 'lucide-react'
 import { UserManagementPage } from '@/pages/UserManagementPage'
 import { ApprovalsPage } from '@/pages/ApprovalsPage'
 import { PendingApprovalPage } from '@/pages/PendingApprovalPage'
 import { DepartmentsPage } from '@/pages/DepartmentsPage'
 import { AnnouncementsPage } from '@/pages/AnnouncementsPage'
 import { TeamManagementPage } from '@/pages/TeamManagementPage'
+import { TasksPage } from '@/pages/TasksPage'
 
 interface NavItemConfig {
   id: string
@@ -49,7 +67,9 @@ const superAdminNavigation: NavItemConfig[] = [
   { id: 'departments', label: 'Departments', href: '/departments', icon: Building2 },
   { id: 'attendance', label: 'Attendance', href: '/attendance', icon: Clock3 },
   { id: 'leave', label: 'Leave Management', href: '/leave', icon: CalendarCheck2 },
+  { id: 'tasks', label: 'Tasks', href: '/tasks', icon: CheckSquare },
   { id: 'payroll', label: 'Payroll', href: '/payroll', icon: DollarSign },
+  { id: 'analytics', label: 'Analytics', href: '/analytics', icon: BarChart3 },
   { id: 'reports', label: 'Reports', href: '/reports', icon: FileText },
   { id: 'users', label: 'User Management', href: '/users', icon: ShieldCheck },
   { id: 'approvals', label: 'Approvals', href: '/approvals', icon: CircleCheck },
@@ -65,7 +85,9 @@ const hrNavigation: NavItemConfig[] = [
   { id: 'departments', label: 'Departments', href: '/departments', icon: Building2 },
   { id: 'attendance', label: 'Attendance', href: '/attendance', icon: Clock3 },
   { id: 'leave', label: 'Leave Management', href: '/leave', icon: CalendarCheck2 },
+  { id: 'tasks', label: 'Tasks', href: '/tasks', icon: CheckSquare },
   { id: 'payroll', label: 'Payroll', href: '/payroll', icon: DollarSign },
+  { id: 'analytics', label: 'Analytics', href: '/analytics', icon: BarChart3 },
   { id: 'reports', label: 'Reports', href: '/reports', icon: FileText },
   { id: 'announcements', label: 'Announcements', href: '/announcements', icon: Megaphone },
   { id: 'team', label: 'Team Management', href: '/team', icon: MessageSquare },
@@ -78,6 +100,7 @@ const employeeNavigation: NavItemConfig[] = [
   { id: 'profile', label: 'My Profile', href: '/profile', icon: UserCircle2 },
   { id: 'attendance', label: 'My Attendance', href: '/attendance', icon: Clock3 },
   { id: 'leave', label: 'My Leave', href: '/leave', icon: CalendarCheck2 },
+  { id: 'tasks', label: 'My Tasks', href: '/tasks', icon: CheckSquare },
   { id: 'payroll', label: 'My Payslips', href: '/payroll', icon: DollarSign },
   { id: 'announcements', label: 'Announcements', href: '/announcements', icon: Megaphone },
   { id: 'team', label: 'My Team', href: '/team', icon: MessageSquare },
@@ -90,7 +113,9 @@ const routeToNavId: Record<string, string> = {
   '/departments': 'departments',
   '/attendance': 'attendance',
   '/leave': 'leave',
+  '/tasks': 'tasks',
   '/payroll': 'payroll',
+  '/analytics': 'analytics',
   '/reports': 'reports',
   '/users': 'users',
   '/approvals': 'approvals',
@@ -223,6 +248,7 @@ function AppLayout() {
               <Route path="/analytics" element={<RoleGate allowedRoles={['super_admin', 'admin_hr']}><AnalyticsPage /></RoleGate>} />
               <Route path="/attendance" element={<AttendancePage />} />
               <Route path="/leave" element={<LeavePage />} />
+              <Route path="/tasks" element={<TasksPage />} />
               <Route path="/payroll" element={<PayrollPage />} />
               <Route path="/reports" element={<RoleGate allowedRoles={['super_admin', 'admin_hr']}><ReportsPage /></RoleGate>} />
               <Route path="/announcements" element={<AnnouncementsPage />} />

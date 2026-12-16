@@ -21,24 +21,49 @@ export interface ActivityItem {
 
 export interface DashboardMetrics {
   // Admin stats
-  total_employees?: number;
-  active_workforce?: number;
-  attendance_rate?: number;
-  on_leave?: number;
-  payroll_total?: number;
-  avg_performance?: number | null;
-  department_stats?: DepartmentStat[];
-  
+  total_employees?: number
+  active_workforce?: number
+  attendance_rate?: number
+  on_leave?: number
+  payroll_total?: number
+  avg_performance?: number | null
+  avg_tenure_days?: number
+  departments?: string[]
+  status_breakdown?: {
+    active: number
+    on_leave: number
+    inactive: number
+  }
+  attendance_summary?: {
+    present: number
+    late: number
+    leave: number
+    total: number
+  }
+  leave_summary?: {
+    pending: number
+    approved: number
+    rejected: number
+  }
+  task_summary?: {
+    total: number
+    todo: number
+    in_progress: number
+    done: number
+    overdue: number
+  }
+  department_stats?: DepartmentStat[]
+
   // Employee stats
-  my_attendance_rate?: number;
-  hours_logged?: number;
-  available_leave_balance?: number;
-  my_performance_score?: number;
-  my_monthly_salary?: number;
-  
+  my_attendance_rate?: number
+  hours_logged?: number
+  available_leave_balance?: number
+  my_performance_score?: number
+  my_monthly_salary?: number
+
   // Shared
-  trend_data: ChartPoint[];
-  recent_activities: ActivityItem[];
+  trend_data: ChartPoint[]
+  recent_activities: ActivityItem[]
 }
 
 export const useDashboard = (employeeFilter = 'all', departmentFilter = 'all', rangeFilter = '30d') => {
@@ -69,4 +94,3 @@ export const useDashboard = (employeeFilter = 'all', departmentFilter = 'all', r
 
   return { metrics, loading, error }
 }
-

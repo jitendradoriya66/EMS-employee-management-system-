@@ -9,7 +9,7 @@ class Task(models.Model):
     ]
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    project = models.ForeignKey("projects.Project", on_delete=models.CASCADE, related_name="tasks")
+    project = models.ForeignKey("projects.Project", on_delete=models.SET_NULL, null=True, blank=True, related_name="tasks")
     assignee = models.ForeignKey("employees.Employee", on_delete=models.SET_NULL, null=True, related_name="assigned_tasks")
     title = models.CharField(max_length=255)
     description = models.TextField(blank=True, null=True)
